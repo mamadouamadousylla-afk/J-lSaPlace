@@ -243,7 +243,7 @@ export default function EventDashboard() {
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap">
                                             <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold bg-blue-50 text-blue-700">
-                                                {ticket.zone?.toUpperCase() || "Standard"}
+                                                {ticket.seat_type || (event?.pricing_labels && (event.pricing_labels[ticket.zone?.toLowerCase()] || event.pricing_labels[ticket.zone])) || ticket.zone?.toUpperCase() || "Standard"}
                                             </span>
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap">

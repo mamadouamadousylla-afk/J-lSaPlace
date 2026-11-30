@@ -2,24 +2,19 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { Building2, Phone, Lock, ArrowRight, Loader2, Eye, EyeOff } from "lucide-react"
-import { createClient } from "@supabase/supabase-js"
-
-const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-)
+import { Building2, Mail, Lock, ArrowRight, Loader2, Eye, EyeOff } from "lucide-react"
+import Link from "next/link"
 
 export default function PromoterLoginPage() {
     const router = useRouter()
-    const [phone, setPhone] = useState("")
+    const [email, setEmail] = useState("")
     const [password, setPassword] = useState("")
     const [showPassword, setShowPassword] = useState(false)
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState<string | null>(null)
 
     const handleLogin = async () => {
-        if (!phone || !password) {
+        if (!email || !password) {
             setError("Veuillez remplir tous les champs")
             return
         }
@@ -27,56 +22,34 @@ export default function PromoterLoginPage() {
         setError(null)
 
         try {
-            // First login as regular user
-            const res = await fetch("/api/auth/login", {
+            // Call server-side API for promoter login
+            const res = await fetch("/api/auth/promoter-login", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ phone: `+221${phone}`, password })
+                body: JSON.stringify({ email, password })
             })
-            const userData = await res.json()
+            const data = await res.json()
 
             if (!res.ok) {
-                setError(userData.error || "Identifiants incorrects")
-                setLoading(false)
-                return
-            }
-
-            // Check if this user has an approved promoter account
-            const { data: promoters } = await supabase
-                .from("promoters")
-                .select("*")
-                .eq("user_id", userData.user.id)
-                .eq("status", "approved")
-                .limit(1)
-
-            if (!promoters || promoters.length === 0) {
-                // Check if pending
-                const { data: pending } = await supabase
-                    .from("promoters")
-                    .select("status")
-                    .eq("user_id", userData.user.id)
-                    .limit(1)
-
-                if (pending && pending.length > 0 && pending[0].status === "pending") {
-                    setError("Votre compte partenaire est en cours de validation par l'administrateur.")
-                } else if (pending && pending.length > 0 && pending[0].status === "rejected") {
-                    setError("Votre demande de compte partenaire a été rejetée. Contactez l'administrateur.")
-                } else {
-                    setError("Aucun compte partenaire approuvé trouvé pour ce numéro.")
+                if (data.error === "not_partner") {
+                    // Regular user, redirect to standard account
+                    localStorage.setItem("user_session", JSON.stringify(data.user))
+                    router.push("/mon-compte")
+                    return
                 }
+                setError(data.message || data.error || "Identifiants incorrects")
                 setLoading(false)
                 return
             }
 
-            const promoter = promoters[0]
-            // Save promoter session
+            // Success - save promoter session
             localStorage.setItem("promoter_session", JSON.stringify({
-                ...promoter,
-                user: userData.user
+                ...data.promoter,
+                user: data.user
             }))
-            localStorage.setItem("user_session", JSON.stringify(userData.user))
             router.push("/promoteur")
-        } catch {
+        } catch (err) {
+            console.error("[LOGIN] Error:", err)
             setError("Erreur de connexion")
         }
         setLoading(false)
@@ -102,25 +75,16 @@ export default function PromoterLoginPage() {
 
                     {/* Form */}
                     <div className="p-8 space-y-5">
-                        {/* Phone */}
+                        {/* Email */}
                         <div className="space-y-1.5">
-                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Numéro de téléphone</label>
-                            <div className="flex gap-2">
-                                <div className="px-4 py-3.5 rounded-xl bg-gray-50 border border-gray-200 flex items-center gap-2 font-bold text-gray-900 text-sm">
-                                    <div className="w-5 h-3 rounded-sm overflow-hidden flex">
-                                        <div className="w-1/3 bg-[#00853F]" />
-                                        <div className="w-1/3 bg-[#FDEF42]" />
-                                        <div className="w-1/3 bg-[#E31B23]" />
-                                    </div>
-                                    +221
-                                </div>
-                                <div className="relative flex-1">
-                                    <Phone className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                                    <input type="tel" placeholder="77 000 00 00" value={phone}
-                                        onChange={e => setPhone(e.target.value.replace(/\D/g, '').slice(0, 9))}
-                                        className="w-full pl-11 pr-4 py-3.5 rounded-xl bg-gray-50 border border-gray-200 focus:border-orange-400 focus:ring-2 focus:ring-orange-400/20 text-gray-900 text-sm font-medium tracking-wide"
-                                    />
-                                </div>
+                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Email</label>
+                            <div className="relative">
+                                <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                                <input type="email" placeholder="exemple@email.com" value={email}
+                                    onChange={e => setEmail(e.target.value)}
+                                    onKeyDown={e => e.key === "Enter" && handleLogin()}
+                                    className="w-full pl-11 pr-4 py-3.5 rounded-xl bg-gray-50 border border-gray-200 focus:border-orange-400 focus:ring-2 focus:ring-orange-400/20 text-gray-900 text-sm font-medium"
+                                />
                             </div>
                         </div>
 
@@ -141,15 +105,25 @@ export default function PromoterLoginPage() {
                             </div>
                         </div>
 
+                        {/* Forgot password link */}
+                        <div className="text-right">
+                            <Link
+                                href="/promoteur/mot-de-passe-oublie"
+                                className="text-xs text-orange-500 font-semibold hover:underline"
+                            >
+                                Mot de passe oublié ?
+                            </Link>
+                        </div>
+
                         {error && (
                             <div className="p-3 bg-red-50 border border-red-200 rounded-xl">
                                 <p className="text-sm text-red-600">{error}</p>
                             </div>
                         )}
 
-                        <button onClick={handleLogin} disabled={loading || !phone || !password}
+                        <button onClick={handleLogin} disabled={loading || !email || !password}
                             className={`w-full py-4 rounded-xl font-bold text-base flex items-center justify-center gap-2 transition-all ${
-                                loading || !phone || !password
+                                loading || !email || !password
                                     ? "bg-gray-200 text-gray-400 cursor-not-allowed"
                                     : "bg-orange-500 text-white shadow-lg shadow-orange-500/20 hover:bg-orange-600"
                             }`}>

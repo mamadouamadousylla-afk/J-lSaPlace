@@ -21,6 +21,7 @@ function TicketsContent() {
     const id = searchParams.get("id")
     const qty = searchParams.get("qty")
     const cat = searchParams.get("cat")
+    const catsParam = searchParams.get("cats")
 
     const [activeTab, setActiveTab] = useState("active")
     const [displayTickets, setDisplayTickets] = useState<TicketData[]>([])
@@ -100,8 +101,8 @@ function TicketsContent() {
             }
 
             // If new purchase detected in URL (from payment flow) - works for both guests and logged users
-            if (id && qty && cat) {
-                const purchaseKey = `${id}-${qty}-${cat}`
+            if (id && (catsParam || (qty && cat))) {
+                const purchaseKey = `${id}-${catsParam || `${qty}-${cat}`}`
                 if (processedPurchaseRef.current !== purchaseKey) {
                     processedPurchaseRef.current = purchaseKey
 
@@ -113,122 +114,134 @@ function TicketsContent() {
                         .single()
 
                     if (eventData) {
-                        // Get zone label matching the category
                         const categoryKey = (eventData.category || "SPORT").toUpperCase()
                         const { CATEGORY_CONFIG } = await import("@/components/shared/DynamicTicket")
                         const catConfig = CATEGORY_CONFIG[categoryKey]
-                        const zoneLabel = eventData.pricing_labels?.[cat.toLowerCase()] || 
-                                          eventData.pricing_labels?.[cat] || 
-                                          catConfig?.zoneLabels?.[cat.toLowerCase()]?.label || 
-                                          cat.toUpperCase()
 
-                        // Vérifier si le ticket a déjà été inséré par BookingModal (évite le doublon)
-                        // BookingModal insère avec buyer_phone contenant le numéro de l'acheteur
                         const buyerInfo = typeof window !== "undefined" 
                             ? JSON.parse(localStorage.getItem("booking_buyer_info") || "{}")
                             : {}
-                        
-                        const { data: existingTickets } = await supabase
-                            .from("tickets")
-                            .select("id, qr_code, seat_number, seat_type")
-                            .eq("event_id", id)
-                            .eq("zone", cat.toLowerCase())
-                            .eq("status", "confirmed")
-                            .gte("created_at", new Date(Date.now() - 5 * 60 * 1000).toISOString()) // dernières 5 minutes
 
-                        if (existingTickets && existingTickets.length > 0) {
-                            // Ticket déjà inséré par BookingModal — afficher seulement
-                            for (const dbTicket of existingTickets) {
-                                const [rowPart, seatPart] = (dbTicket.seat_number || "").split("-")
-                                const newTicket: TicketData = {
-                                    id: dbTicket.qr_code,
-                                    title: eventData.title,
-                                    date: eventData.date,
-                                    time: eventData.time,
-                                    location: eventData.location,
-                                    category: eventData.category || "SPORT",
-                                    zone: cat,
-                                    zoneLabel: dbTicket.seat_type || zoneLabel,
-                                    row: rowPart || "A",
-                                    seat: seatPart || "1",
-                                    imageUrl: eventData.image_url,
-                                    holderName: user?.full_name || buyerInfo.firstName || "Titulaire",
-                                    status: "upcoming",
-                                    downloaded: false,
-                                    db_id: dbTicket.id
-                                }
-                                const exists = currentTickets.some((t: TicketData) => t.id === newTicket.id)
-                                if (!exists) {
-                                    currentTickets = [newTicket, ...currentTickets]
-                                }
-                            }
-                        } else {
-                            // Fallback : ticket non trouvé → insérer maintenant
-                            const pricing = eventData.pricing || {}
-                            const eventPrice = pricing[cat.toLowerCase()] || pricing[cat] || eventData.price_vip || 0
+                        // Parse categories from catsParam or fallback to cat/qty
+                        const categoriesToProcess = catsParam 
+                            ? catsParam.split(',').map(c => {
+                                const [cName, cQty] = c.split(':')
+                                return { cat: cName, qty: parseInt(cQty) || 1 }
+                              })
+                            : [{ cat: cat as string, qty: parseInt(qty || "1") }]
+
+                        for (const { cat: currentCat, qty: currentQty } of categoriesToProcess) {
+                            if (!currentCat || currentQty <= 0) continue
+
+                            const rawZoneLabel = eventData.pricing_labels?.[currentCat.toLowerCase()] || 
+                                              eventData.pricing_labels?.[currentCat] || 
+                                              catConfig?.zoneLabels?.[currentCat.toLowerCase()]?.label || 
+                                              currentCat.toUpperCase()
+                            const zoneLabel = rawZoneLabel.trim()
                             const zoneSanitized = zoneLabel
                                 .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
                                 .replace(/\s+/g, "-")
                                 .toUpperCase()
 
-                            for (let i = 0; i < parseInt(qty || "1"); i++) {
-                                const qrCode = `JSP-${new Date().getFullYear()}-${Math.floor(Math.random() * 9000) + 1000}-${zoneSanitized}-${i + 1}`
-                                const row = String.fromCharCode(65 + Math.floor(Math.random() * 10))
-                                const seat = String(Math.floor(Math.random() * 100) + 1)
-                                
-                                const { data: dbTicket, error: ticketError } = await supabase
-                                    .from("tickets")
-                                    .insert({
-                                        user_id: user?.id || null,
-                                        event_id: id,
-                                        zone: cat.toLowerCase(),
-                                        quantity: parseInt(qty || "1"),
-                                        total_price: eventPrice * parseInt(qty || "1"),
-                                        qr_code: qrCode,
-                                        status: "confirmed",
-                                        buyer_name: buyerInfo.firstName && buyerInfo.lastName
-                                            ? `${buyerInfo.firstName} ${buyerInfo.lastName}`
-                                            : user?.full_name || "Acheteur invité",
-                                        buyer_phone: buyerInfo.whatsapp 
-                                            ? `+221${buyerInfo.whatsapp}`
-                                            : user?.phone || null,
-                                        buyer_email: user?.email || null,
-                                        seat_number: `${row}-${seat}`,
-                                        seat_type: zoneLabel
-                                    })
-                                    .select()
-                                    .single()
+                            const pricing = eventData.pricing || {}
+                            const eventPrice = pricing[currentCat.toLowerCase()] || pricing[currentCat] || eventData.price_vip || 0
 
-                                if (ticketError) {
-                                    console.error("Erreur lors de la sauvegarde du ticket dans Supabase:", ticketError)
+                            // Vérifier si le ticket a déjà été inséré par BookingModal dans les dernières 5 minutes
+                            const { data: existingTickets } = await supabase
+                                .from("tickets")
+                                .select("id, qr_code, seat_number, seat_type")
+                                .eq("event_id", id)
+                                .eq("zone", currentCat)
+                                .eq("status", "confirmed")
+                                .gte("created_at", new Date(Date.now() - 5 * 60 * 1000).toISOString())
+
+                            if (existingTickets && existingTickets.length > 0) {
+                                // Ticket déjà inséré par BookingModal — afficher sans réinsérer
+                                for (const dbTicket of existingTickets) {
+                                    const [rowPart, seatPart] = (dbTicket.seat_number || "").split("-")
+                                    const newTicket: TicketData = {
+                                        id: dbTicket.qr_code,
+                                        title: eventData.title,
+                                        date: eventData.date,
+                                        time: eventData.time,
+                                        location: eventData.location,
+                                        category: eventData.category || "SPORT",
+                                        zone: currentCat,
+                                        zoneLabel: dbTicket.seat_type || zoneLabel,
+                                        row: rowPart || "A",
+                                        seat: seatPart || "1",
+                                        imageUrl: eventData.image_url,
+                                        holderName: user?.full_name || buyerInfo.firstName || "Titulaire",
+                                        status: "upcoming",
+                                        downloaded: false,
+                                        db_id: dbTicket.id
+                                    }
+                                    const exists = currentTickets.some((t: TicketData) => t.id === newTicket.id)
+                                    if (!exists) {
+                                        currentTickets = [newTicket, ...currentTickets]
+                                    }
                                 }
+                            } else {
+                                // Fallback : ticket non trouvé → insérer maintenant dans Supabase
+                                for (let i = 0; i < currentQty; i++) {
+                                    const qrCode = `JSP-${new Date().getFullYear()}-${Math.floor(Math.random() * 9000) + 1000}-${zoneSanitized}-${i + 1}`
+                                    const row = String.fromCharCode(65 + Math.floor(Math.random() * 10))
+                                    const seat = String(Math.floor(Math.random() * 100) + 1)
+                                    
+                                    const { data: dbTicket, error: ticketError } = await supabase
+                                        .from("tickets")
+                                        .insert({
+                                            user_id: user?.id || null,
+                                            event_id: id,
+                                            zone: currentCat,
+                                            quantity: 1,
+                                            total_price: eventPrice,
+                                            qr_code: qrCode,
+                                            status: "confirmed",
+                                            buyer_name: buyerInfo.firstName && buyerInfo.lastName
+                                                ? `${buyerInfo.firstName} ${buyerInfo.lastName}`
+                                                : user?.full_name || "Acheteur invité",
+                                            buyer_phone: buyerInfo.whatsapp 
+                                                ? `+221${buyerInfo.whatsapp}`
+                                                : user?.phone || null,
+                                            buyer_email: buyerInfo.email || user?.email || null,
+                                            seat_number: `${row}-${seat}`,
+                                            seat_type: zoneLabel
+                                        })
+                                        .select()
+                                        .single()
 
-                                const newTicket: TicketData = {
-                                    id: qrCode,
-                                    title: eventData.title,
-                                    date: eventData.date,
-                                    time: eventData.time,
-                                    location: eventData.location,
-                                    category: eventData.category || "SPORT",
-                                    zone: cat.toLowerCase(),
-                                    zoneLabel,
-                                    row,
-                                    seat,
-                                    imageUrl: eventData.image_url,
-                                    holderName: user?.full_name || buyerInfo.firstName || "Titulaire",
-                                    status: "upcoming",
-                                    downloaded: false,
-                                    db_id: dbTicket?.id
-                                }
+                                    if (ticketError) {
+                                        console.error("Erreur lors de la sauvegarde du ticket dans Supabase:", ticketError)
+                                    }
 
-                                const exists = currentTickets.some((t: TicketData) => 
-                                    t.title === newTicket.title && 
-                                    t.zone === newTicket.zone && 
-                                    t.date === newTicket.date &&
-                                    t.seat === newTicket.seat
-                                )
-                                if (!exists) {
-                                    currentTickets = [newTicket, ...currentTickets]
+                                    const newTicket: TicketData = {
+                                        id: qrCode,
+                                        title: eventData.title,
+                                        date: eventData.date,
+                                        time: eventData.time,
+                                        location: eventData.location,
+                                        category: eventData.category || "SPORT",
+                                        zone: currentCat,
+                                        zoneLabel,
+                                        row,
+                                        seat,
+                                        imageUrl: eventData.image_url,
+                                        holderName: user?.full_name || buyerInfo.firstName || "Titulaire",
+                                        status: "upcoming",
+                                        downloaded: false,
+                                        db_id: dbTicket?.id
+                                    }
+
+                                    const exists = currentTickets.some((t: TicketData) => 
+                                        t.title === newTicket.title && 
+                                        t.zone === newTicket.zone && 
+                                        t.date === newTicket.date &&
+                                        t.seat === newTicket.seat
+                                    )
+                                    if (!exists) {
+                                        currentTickets = [newTicket, ...currentTickets]
+                                    }
                                 }
                             }
                         }
@@ -246,7 +259,7 @@ function TicketsContent() {
         }
 
         loadTickets()
-    }, [id, qty, cat, user])
+    }, [id, qty, cat, catsParam, user])
 
     // Handle download - mark ticket as downloaded and remove from active view
     const handleDownload = (ticketId: string) => {
@@ -271,7 +284,7 @@ function TicketsContent() {
 
     // ── NOT LOGGED IN: Check if coming from purchase flow ──
     // If user has tickets in localStorage or URL params, show tickets without requiring login
-    const hasGuestTickets = displayTickets.length > 0 || (id && qty && cat)
+    const hasGuestTickets = displayTickets.length > 0 || (id && (catsParam || (qty && cat)))
 
     // ── Show tickets (logged in or guest with tickets) ──
     return (

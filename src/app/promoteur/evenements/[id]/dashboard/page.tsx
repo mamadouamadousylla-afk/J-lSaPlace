@@ -238,13 +238,21 @@ export default function EventDashboard() {
                                                     {ticket.buyer_phone && (
                                                         <p className="text-xs text-gray-500">{ticket.buyer_phone}</p>
                                                     )}
+                                                    {ticket.buyer_email && (
+                                                        <p className="text-xs text-gray-500">{ticket.buyer_email}</p>
+                                                    )}
                                                 </div>
                                             </div>
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap">
-                                            <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold bg-blue-50 text-blue-700">
-                                                {ticket.seat_type || (event?.pricing_labels && (event.pricing_labels[ticket.zone?.toLowerCase()] || event.pricing_labels[ticket.zone])) || ticket.zone?.toUpperCase() || "Standard"}
-                                            </span>
+                                            <div className="flex items-center gap-2">
+                                                <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold bg-blue-50 text-blue-700">
+                                                    {ticket.seat_type || (event?.pricing_labels && (event.pricing_labels[ticket.zone?.toLowerCase()] || event.pricing_labels[ticket.zone])) || ticket.zone?.toUpperCase() || "Standard"}
+                                                </span>
+                                                {ticket.seat_number && (
+                                                    <span className="text-xs text-gray-500 font-medium">N°{ticket.seat_number}</span>
+                                                )}
+                                            </div>
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap">
                                             <span className="font-black text-gray-900 text-sm">

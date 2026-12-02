@@ -2,7 +2,7 @@
 
 import { useState, useEffect, Suspense } from "react"
 import { motion } from "framer-motion"
-import { BarChart2, Ticket, DollarSign, TrendingUp, CalendarDays, ChevronDown } from "lucide-react"
+import { BarChart2, Ticket, DollarSign, TrendingUp, CalendarDays, ChevronDown, Phone, Mail } from "lucide-react"
 import { createClient } from "@supabase/supabase-js"
 import { useSearchParams } from "next/navigation"
 import Link from "next/link"
@@ -58,6 +58,7 @@ function StatistiquesContent() {
             .select("*")
             .eq("event_id", event.id)
             .in("status", ["confirmed", "used"])
+            .order("created_at", { ascending: false })
         const t = ticketData || []
         setTickets(t)
 
@@ -224,17 +225,54 @@ function StatistiquesContent() {
 
                     {tickets.length > 0 && (
                         <div className="bg-white rounded-2xl border border-gray-100 p-5 space-y-3">
-                            <h3 className="font-bold text-gray-900">Billets récents</h3>
-                            <div className="space-y-2 max-h-64 overflow-y-auto">
-                                {tickets.slice(0, 20).map(tk => (
-                                    <div key={tk.id} className="flex items-center justify-between py-2 border-b border-gray-50 last:border-0 text-sm">
-                                        <div>
-                                            <p className="font-bold text-gray-800">{tk.buyer_name || "Acheteur"}</p>
-                                            <p className="text-xs text-gray-400">{tk.seat_type?.toUpperCase()} — N°{tk.seat_number}</p>
+                            <div className="flex items-center justify-between">
+                                <h3 className="font-bold text-gray-900">Billets récents ({tickets.length})</h3>
+                            </div>
+                            <div className="space-y-2 max-h-96 overflow-y-auto divide-y divide-gray-50">
+                                {tickets.slice(0, 50).map(tk => {
+                                    const zoneLabel = tk.seat_type ||
+                                        currentEvent?.pricing_labels?.[tk.zone?.toLowerCase()] ||
+                                        currentEvent?.pricing_labels?.[tk.zone] ||
+                                        tk.zone
+                                    const amount = tk.total_price ?? tk.price ?? 0
+                                    return (
+                                        <div key={tk.id} className="flex items-center justify-between gap-4 py-3 text-sm">
+                                            <div className="min-w-0 space-y-1">
+                                                <p className="font-bold text-gray-900 truncate">{tk.buyer_name || "Acheteur"}</p>
+                                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500">
+                                                    {tk.buyer_phone && (
+                                                        <span className="inline-flex items-center gap-1 text-gray-700 font-medium">
+                                                            <Phone className="w-3 h-3 text-orange-500" />
+                                                            {tk.buyer_phone}
+                                                        </span>
+                                                    )}
+                                                    {tk.buyer_email && (
+                                                        <span className="inline-flex items-center gap-1 text-gray-700 font-medium">
+                                                            <Mail className="w-3 h-3 text-blue-500" />
+                                                            {tk.buyer_email}
+                                                        </span>
+                                                    )}
+                                                    <span className="text-gray-400">
+                                                        {zoneLabel?.toUpperCase()}{tk.seat_number ? ` — N°${tk.seat_number}` : ""}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                            <div className="text-right flex-shrink-0">
+                                                <span className="font-black text-gray-900">{fmt(amount)} FCFA</span>
+                                                {tk.created_at && (
+                                                    <p className="text-[11px] text-gray-400 mt-0.5">
+                                                        {new Date(tk.created_at).toLocaleDateString("fr-FR", {
+                                                            day: "numeric",
+                                                            month: "short",
+                                                            hour: "2-digit",
+                                                            minute: "2-digit"
+                                                        })}
+                                                    </p>
+                                                )}
+                                            </div>
                                         </div>
-                                        <span className="font-bold text-gray-900">{fmt(tk.price || 0)} F</span>
-                                    </div>
-                                ))}
+                                    )
+                                })}
                             </div>
                         </div>
                     )}

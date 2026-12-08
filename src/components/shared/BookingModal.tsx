@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react"
 import { motion, AnimatePresence } from "framer-motion"
-import { X, User, Minus, Plus, ArrowRight, Smartphone, CheckCircle2, AlertCircle, LogIn, MessageCircle, Mail, Info } from "lucide-react"
+import { X, User, Minus, Plus, ArrowRight, ArrowLeft, Smartphone, CheckCircle2, AlertCircle, LogIn, MessageCircle, Mail, Info } from "lucide-react"
 import { formatPrice, cn } from "@/lib/utils"
 import { useRouter } from "next/navigation"
 import { supabase } from "@/lib/supabase"
@@ -53,6 +53,8 @@ export default function BookingModal({ isOpen, onClose, event }: BookingModalPro
     const [receptionChannel, setReceptionChannel] = useState<'whatsapp' | 'email'>('whatsapp')
     const [selectedPayment, setSelectedPayment] = useState("") // Aucun mode sélectionné par défaut
     const [showErrors, setShowErrors] = useState(false)
+    const [step, setStep] = useState<1 | 2 | 3>(1)
+    const [isSubmitting, setIsSubmitting] = useState(false)
     
     // Quantités de billets dynamiques
     const [ticketQuantities, setTicketQuantities] = useState<Record<string, number>>({})
@@ -167,6 +169,8 @@ export default function BookingModal({ isOpen, onClose, event }: BookingModalPro
                 setEmail("")
             }
             setShowErrors(false)
+            setStep(1)
+            setIsSubmitting(false)
         }
     }, [isOpen, user])
 
@@ -184,20 +188,22 @@ export default function BookingModal({ isOpen, onClose, event }: BookingModalPro
     // Nombre total de billets
     const totalTickets = Object.values(ticketQuantities).reduce((sum, qty) => sum + qty, 0)
 
-    // Validation
-    const isValid = () => {
-        const isInfoValid = receptionChannel === 'whatsapp' 
-            ? (whatsapp.trim() !== "" && whatsapp.length >= 9)
+    // Validation par étape
+    const isStep1Valid = () => {
+        const isInfoValid = receptionChannel === 'whatsapp'
+            ? (whatsapp.trim() !== "" && whatsapp.trim().length >= 9)
             : (email.trim() !== "" && email.includes('@'))
 
         return (
             firstName.trim() !== "" &&
             lastName.trim() !== "" &&
-            isInfoValid &&
-            totalTickets > 0 &&
-            selectedPayment !== ""
+            isInfoValid
         )
     }
+
+    const isStep2Valid = () => totalTickets > 0
+
+    const isValid = () => isStep1Valid() && isStep2Valid() && selectedPayment !== ""
 
     // Mettre à jour la quantité d'un type de billet
     const updateQuantity = (key: string, delta: number) => {
@@ -229,32 +235,48 @@ export default function BookingModal({ isOpen, onClose, event }: BookingModalPro
                     className="relative w-full max-w-lg bg-white rounded-[3rem] overflow-hidden shadow-2xl flex flex-col max-h-[95vh]"
                 >
                     {/* Header */}
-                    <div className="p-8 border-b border-gray-50 flex items-center justify-between">
-                        <h2 className="text-2xl font-poppins font-bold text-gray-900">Réserver</h2>
-                        <button onClick={onClose} className="p-2 hover:bg-gray-100 rounded-full transition-colors">
-                            <X className="w-6 h-6 text-gray-400" />
-                        </button>
-                    </div>
-
-                    <div className="flex-1 overflow-y-auto p-8 space-y-8 no-scrollbar">
-                        {/* Event Card */}
-                        <div className="bg-[#F8FBFE] rounded-[2.5rem] p-5 flex gap-5 border border-blue-50/50">
-                            <div className="w-20 h-20 rounded-2xl overflow-hidden shadow-sm flex-shrink-0">
-                                <img src={event.imageUrl} alt={event.title} className="w-full h-full object-cover" />
-                            </div>
-                            <div className="flex-1 flex flex-col justify-center">
-                                <h3 className="font-bold text-gray-900 leading-tight mb-1">{event.title}</h3>
-                                <p className="text-[#2D75B6] text-[13px] font-semibold">{event.location}</p>
-                                <div className="flex items-center gap-1.5 mt-1.5">
-                                    <div className="w-1 h-1 rounded-full bg-[#A6ADB9]" />
-                                    <p className="text-[#A6ADB9] text-[11px] font-medium tracking-tight whitespace-nowrap overflow-hidden text-ellipsis">
-                                        {event.date} • {event.time}
+                    <div className="px-6 pt-6 pb-4 border-b border-gray-100 space-y-4">
+                        <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-3">
+                                {step > 1 && (
+                                    <button
+                                        onClick={() => {
+                                            setShowErrors(false)
+                                            setStep((prev) => (prev > 1 ? ((prev - 1) as 1 | 2 | 3) : 1))
+                                        }}
+                                        className="p-2 hover:bg-gray-100 rounded-full transition-colors"
+                                        aria-label="Étape précédente"
+                                    >
+                                        <ArrowLeft className="w-5 h-5 text-gray-700" />
+                                    </button>
+                                )}
+                                <div>
+                                    <h2 className="text-xl font-poppins font-bold text-gray-900">Réserver</h2>
+                                    <p className="text-xs font-semibold text-[#2D75B6]">
+                                        Étape {step}/3 — {step === 1 ? "Vos informations" : step === 2 ? "Choix des billets" : "Paiement"}
                                     </p>
                                 </div>
                             </div>
+                            <button onClick={onClose} className="p-2 hover:bg-gray-100 rounded-full transition-colors">
+                                <X className="w-6 h-6 text-gray-400" />
+                            </button>
                         </div>
+                        <div className="grid grid-cols-3 gap-2">
+                            {[1, 2, 3].map((s) => (
+                                <div
+                                    key={s}
+                                    className={cn(
+                                        "h-1.5 rounded-full transition-all",
+                                        s <= step ? "bg-[#2D75B6]" : "bg-gray-100"
+                                    )}
+                                />
+                            ))}
+                        </div>
+                    </div>
 
-                        {/* User Info Form */}
+                    <div className="flex-1 overflow-y-auto p-6 space-y-6 no-scrollbar">
+                        {/* Step 1: User Info Form + Reception Channel */}
+                        {step === 1 && (
                         <div className="space-y-5">
                             <div className="flex items-center justify-between">
                                 <div className="flex items-center gap-2.5 text-[#1A2D42]">
@@ -386,10 +408,45 @@ export default function BookingModal({ isOpen, onClose, event }: BookingModalPro
                                     )}
                                 </div>
                             )}
-                        </div>
 
-                        {/* Ticket Selection */}
-                        <div className="space-y-5 pt-2">
+                            {/* Reception Channel Selection */}
+                            <div className="space-y-3 pt-2">
+                                <h4 className="text-[11px] font-bold text-[#8E9AAF] uppercase tracking-widest ml-1">Canal de réception</h4>
+                                <div className="grid grid-cols-2 gap-3">
+                                    <button
+                                        type="button"
+                                        onClick={() => setReceptionChannel('whatsapp')}
+                                        className={cn(
+                                            "flex items-center gap-2.5 p-3 rounded-2xl border-2 text-left transition-all",
+                                            receptionChannel === 'whatsapp'
+                                                ? "border-green-400 bg-green-50"
+                                                : "border-gray-200 bg-white"
+                                        )}
+                                    >
+                                        <MessageCircle className="w-5 h-5 text-green-500 flex-shrink-0" />
+                                        <span className="font-bold text-gray-900 text-sm">WhatsApp</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setReceptionChannel('email')}
+                                        className={cn(
+                                            "flex items-center gap-2.5 p-3 rounded-2xl border-2 text-left transition-all",
+                                            receptionChannel === 'email'
+                                                ? "border-[#2D75B6] bg-[#2D75B6]/5"
+                                                : "border-gray-200 bg-white"
+                                        )}
+                                    >
+                                        <Mail className="w-5 h-5 text-[#2D75B6] flex-shrink-0" />
+                                        <span className="font-bold text-gray-900 text-sm">Email</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        )}
+
+                        {/* Step 2: Ticket Selection */}
+                        {step === 2 && (
+                        <div className="space-y-5">
                             <div className="flex items-center gap-2.5 text-[#1A2D42]">
                                 <div className="w-5 h-5 bg-[#2D75B6] rounded flex flex-col items-center justify-center gap-[3px]">
                                     <div className="w-2.5 h-[1.5px] bg-white rounded-full opacity-60" />
@@ -473,9 +530,11 @@ export default function BookingModal({ isOpen, onClose, event }: BookingModalPro
                                 })}
                             </div>
                         </div>
+                        )}
 
-                        {/* Payment Selection */}
-                        <div className="space-y-5 pt-2">
+                        {/* Step 3: Payment Selection */}
+                        {step === 3 && (
+                        <div className="space-y-5">
                             <div className="flex items-center gap-2.5 text-[#1A2D42]">
                                 <Smartphone className="w-5 h-5 text-[#2D75B6]" />
                                 <h3 className="font-bold text-lg">Mode de paiement</h3>
@@ -517,72 +576,54 @@ export default function BookingModal({ isOpen, onClose, event }: BookingModalPro
                                 ))}
                             </div>
                         </div>
-
-                        {/* Reception Channel Selection */}
-                        <div className="space-y-5 pt-2">
-                            <h3 className="font-bold text-lg text-[#1A2D42]">Canal de réception :</h3>
-                            <div className="space-y-3">
-                                <button 
-                                    onClick={() => setReceptionChannel('whatsapp')}
-                                    className={cn(
-                                        "flex items-center gap-4 p-4 rounded-2xl border-2 text-left w-full transition-all",
-                                        receptionChannel === 'whatsapp' 
-                                            ? "border-green-300 bg-green-50" 
-                                            : "border-gray-200 bg-white"
-                                    )}
-                                >
-                                    <div className="w-12 h-12 rounded-xl flex flex-shrink-0 items-center justify-center bg-white shadow-sm border border-gray-100">
-                                        <MessageCircle className="w-6 h-6 text-green-500" />
-                                    </div>
-                                    <div>
-                                        <p className="font-bold text-gray-900 text-lg">WhatsApp</p>
-                                        <p className="text-sm text-gray-500">Recevez vos billets sur WhatsApp</p>
-                                    </div>
-                                </button>
-
-                                <button 
-                                    onClick={() => setReceptionChannel('email')}
-                                    className={cn(
-                                        "flex items-center gap-4 p-4 rounded-2xl border-2 text-left w-full transition-all",
-                                        receptionChannel === 'email' 
-                                            ? "border-[#2D75B6] bg-[#2D75B6]/5" 
-                                            : "border-gray-200 bg-white"
-                                    )}
-                                >
-                                    <div className="w-12 h-12 rounded-xl flex flex-shrink-0 items-center justify-center bg-white shadow-sm border border-gray-100">
-                                        <Mail className="w-6 h-6 text-[#2D75B6]" />
-                                    </div>
-                                    <div>
-                                        <p className="font-bold text-gray-900 text-lg">Par email</p>
-                                        <p className="text-sm text-gray-500">Recevez vos billets par email</p>
-                                    </div>
-                                </button>
-                                
-                                {receptionChannel === 'whatsapp' && (
-                                    <div className="p-4 rounded-xl bg-[#FFFDE7] flex gap-3 items-start border border-yellow-200">
-                                        <div className="bg-[#6B8EAC] rounded-md p-1 mt-0.5">
-                                            <Info className="w-4 h-4 text-white" />
-                                        </div>
-                                        <p className="text-sm text-gray-700">Renseignez un numéro WhatsApp actif pour la réception de votre commande.</p>
-                                    </div>
-                                )}
-                            </div>
-                        </div>
+                        )}
                     </div>
 
                     {/* Footer / CTA */}
-                    <div className="p-8 pt-6 bg-white border-t border-gray-50/50 space-y-6">
-                        <div className="flex items-center justify-between px-2">
-                            <p className="text-[#8E9AAF] font-medium text-lg">Total à payer</p>
-                            <p className="text-[28px] font-poppins font-bold text-[#1A2D42]">{formatPrice(total)}</p>
-                        </div>
+                    <div className="p-6 pt-4 bg-white border-t border-gray-100 space-y-4">
+                        {step > 1 && (
+                            <div className="flex items-center justify-between px-2">
+                                <p className="text-[#8E9AAF] font-medium text-base">Total à payer</p>
+                                <p className="text-2xl font-poppins font-bold text-[#1A2D42]">{formatPrice(total)}</p>
+                            </div>
+                        )}
 
-                        <div className="space-y-5 pb-4">
+                        <div className="space-y-3 pb-2">
+                            {step < 3 ? (
+                                <button
+                                    onClick={() => {
+                                        if (step === 1) {
+                                            if (!isStep1Valid()) {
+                                                setShowErrors(true)
+                                                return
+                                            }
+                                            setShowErrors(false)
+                                            setStep(2)
+                                        } else if (step === 2) {
+                                            if (!isStep2Valid()) {
+                                                setShowErrors(true)
+                                                return
+                                            }
+                                            setShowErrors(false)
+                                            setStep(3)
+                                        }
+                                    }}
+                                    className={cn(
+                                        "w-full py-4 rounded-[1.5rem] font-bold text-lg flex items-center justify-center gap-3 transition-all active:scale-[0.98]",
+                                        (step === 1 && !isStep1Valid()) || (step === 2 && !isStep2Valid())
+                                            ? "bg-gray-100 text-gray-400"
+                                            : "bg-[#2D75B6] text-white shadow-xl shadow-[#2D75B6]/25"
+                                    )}
+                                >
+                                    Continuer
+                                    <ArrowRight className="w-5 h-5" />
+                                </button>
+                            ) : (
                             <button
-                                disabled={!isValid()}
+                                disabled={isSubmitting}
                                 className={cn(
-                                    "w-full py-5 rounded-[1.5rem] font-bold text-xl flex items-center justify-center gap-3 transition-all active:scale-[0.98]",
-                                    !isValid()
+                                    "w-full py-4 rounded-[1.5rem] font-bold text-lg flex items-center justify-center gap-3 transition-all active:scale-[0.98]",
+                                    !isValid() || isSubmitting
                                         ? "bg-gray-100 text-gray-400 cursor-not-allowed"
                                         : "bg-[#2D75B6] text-white shadow-xl shadow-[#2D75B6]/25"
                                 )}
@@ -591,6 +632,7 @@ export default function BookingModal({ isOpen, onClose, event }: BookingModalPro
                                         setShowErrors(true)
                                         return
                                     }
+                                    setIsSubmitting(true)
                                     
                                     // Trouver le type de billet principal
                                     const mainType = Object.entries(ticketQuantities)
@@ -658,9 +700,10 @@ export default function BookingModal({ isOpen, onClose, event }: BookingModalPro
                                     router.push(`/mon-compte/tickets?id=${event.id}&cats=${categories}&qty=${totalTickets}&cat=${mainType?.[0] || 'vip'}`)
                                 }}
                             >
-                                Suivant
-                                <ArrowRight className="w-6 h-6" />
+                                {isSubmitting ? "Traitement..." : "Confirmer et payer"}
+                                <ArrowRight className="w-5 h-5" />
                             </button>
+                            )}
                             <p className="text-center text-[11px] text-[#A6ADB9] font-bold uppercase tracking-[0.2em]">
                                 PAIEMENT SÉCURISÉ VIA PAYDUNYA
                             </p>

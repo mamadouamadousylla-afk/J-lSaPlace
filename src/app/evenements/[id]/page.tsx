@@ -317,55 +317,10 @@ export default function EventDetail() {
                     </section>
                 )}
 
-                {/* Événements similaires */}
-                {similarEvents.length > 0 && (
-                    <section className="px-2 space-y-4">
-                        <div className="flex items-center justify-between">
-                            <h2 className="text-xl font-poppins font-bold text-gray-900">
-                                Dans la même catégorie
-                            </h2>
-                            <span className="text-xs font-bold px-3 py-1 rounded-full bg-[#2D75B6]/10 text-[#2D75B6] uppercase tracking-wide">
-                                {event.category}
-                            </span>
-                        </div>
-                        <div className="flex gap-4 overflow-x-auto no-scrollbar -mx-2 px-2 pb-2">
-                            {similarEvents.map((ev, idx) => (
-                                <motion.div
-                                    key={ev.id}
-                                    initial={{ opacity: 0, x: 20 }}
-                                    animate={{ opacity: 1, x: 0 }}
-                                    transition={{ delay: idx * 0.05 }}
-                                    className="flex-shrink-0 w-52"
-                                >
-                                    <Link href={`/evenements/${ev.id}`}>
-                                        <div className="bg-white rounded-2xl overflow-hidden shadow-md border border-gray-100 hover:shadow-lg transition-shadow">
-                                            <div className="relative h-32 w-full">
-                                                <img
-                                                    src={ev.image_url || "/hero-combat.png"}
-                                                    alt={ev.title}
-                                                    className="w-full h-full object-cover"
-                                                />
-                                                <div className="absolute inset-0 bg-gradient-to-t from-black/50 to-transparent" />
-                                                <span className="absolute bottom-2 left-2 text-white text-[10px] font-bold bg-[#2D75B6] px-2 py-0.5 rounded-full">
-                                                    {ev.date}
-                                                </span>
-                                            </div>
-                                            <div className="p-3 space-y-1">
-                                                <p className="text-sm font-bold text-gray-900 line-clamp-2 leading-tight">{ev.title}</p>
-                                                <p className="text-xs text-gray-400 font-medium truncate">{ev.location}</p>
-                                                <p className="text-xs font-bold text-[#2D75B6]">à partir de {formatPrice(ev.price_vip)}</p>
-                                            </div>
-                                        </div>
-                                    </Link>
-                                </motion.div>
-                            ))}
-                        </div>
-                    </section>
-                )}
             </div>
 
             {/* Floating Action Button */}
-            <div className="fixed bottom-12 inset-x-6 z-50">
+            <div className="fixed bottom-6 inset-x-6 z-50">
                 <motion.button
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.98 }}

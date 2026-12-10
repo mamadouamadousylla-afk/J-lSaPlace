@@ -50,6 +50,9 @@ const CATEGORY_ZONES: Record<string, { key: string; label: string; placeholder: 
 const getZonesForCategory = (cat: string) => CATEGORY_ZONES[cat] || CATEGORY_ZONES.SPORT
 
 
+import SeatMapEditor from "@/components/promoteur/SeatMapEditor"
+import { buildSeatMapDef, type SeatMapConfig, type SeatMapZoneInput } from "@/lib/seatmap"
+
 export default function NewEventPage() {
     const router = useRouter()
     const [promoter, setPromoter] = useState<any>(null)
@@ -74,6 +77,27 @@ export default function NewEventPage() {
         customZones: [] as { key: string; label: string; price: string; seats: string }[], // Zones personnalisées
         status: "published",
     })
+
+    // Plan de salle (placement numéroté)
+    const [seatConfig, setSeatConfig] = useState<SeatMapConfig>({ enabled: false, template: "theatre", perRow: {} })
+
+    // Zones actives avec leur nombre de places, pour construire le plan
+    const seatZones: SeatMapZoneInput[] = [
+        ...getZonesForCategory(form.category)
+            .filter(z => !form.disabledZones.includes(z.key))
+            .map(z => ({
+                key: z.key,
+                label: z.label,
+                count: parseInt(form.seats[z.key] || "0") || 0,
+                price: parseInt(form.prices[z.key] || "0") || 0,
+            })),
+        ...form.customZones.map(z => ({
+            key: z.key,
+            label: z.label || "Zone",
+            count: parseInt(z.seats || "0") || 0,
+            price: parseInt(z.price || "0") || 0,
+        })),
+    ]
 
     // Générer une clé unique pour les zones personnalisées
     const generateCustomKey = () => `custom_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
@@ -247,6 +271,13 @@ export default function NewEventPage() {
                 seatsData[z.key] = parseInt(z.seats || "0") || 0
             })
 
+            const seatDef = buildSeatMapDef(seatConfig, seatZones)
+            if (seatConfig.enabled && !seatDef) {
+                setError("Plan de salle : renseignez le nombre de places d'au moins une zone")
+                setLoading(false)
+                return
+            }
+
             const { data, error: insertError } = await supabase.from("events").insert({
                 title: form.title,
                 date: new Date(form.date).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }),
@@ -259,6 +290,7 @@ export default function NewEventPage() {
                 pricing: pricing, // Stockage JSON des prix
                 pricing_labels: pricingLabels, // Labels des zones pour l'affichage
                 seats: seatsData, // Nombre de places par zone
+                ...(seatDef ? { seat_map: seatDef } : {}), // Plan de salle (uniquement si activé)
                 // Garder les anciennes colonnes pour compatibilité (optionnel)
                 price_vip: pricing.vip || pricing[Object.keys(pricing)[0]] || 0,
                 price_tribune: pricing.tribune_couverte || pricing.tribune_decouverte || pricing.ticket_simple || 0,
@@ -542,6 +574,9 @@ export default function NewEventPage() {
                     <span className="text-sm font-bold">Ajouter un autre type de ticket</span>
                 </button>
             </div>
+
+            {/* Plan de salle */}
+            <SeatMapEditor zones={seatZones} value={seatConfig} onChange={setSeatConfig} />
 
             {/* Status */}
             <div className="bg-white rounded-2xl border border-gray-100 p-5 space-y-3">

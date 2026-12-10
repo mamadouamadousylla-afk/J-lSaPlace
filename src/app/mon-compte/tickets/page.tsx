@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation"
 import DynamicTicket, { DynamicTicketProps } from "@/components/shared/DynamicTicket"
 import { supabase } from "@/lib/supabase"
 import AuthModal from "@/components/shared/AuthModal"
+import WalletButtons from "@/components/shared/WalletButtons"
 
 interface TicketData extends DynamicTicketProps {
     status: "upcoming" | "past"
@@ -398,6 +399,7 @@ function TicketsContent() {
                                         holderName={ticket.holderName}
                                         onDownload={() => handleDownload(ticket.id)}
                                     />
+                                    <WalletButtons code={ticket.id} />
                                 </motion.div>
                             ))}
                         </div>

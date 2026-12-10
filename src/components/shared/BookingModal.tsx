@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useMemo, useRef, useCallback } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { X, User, Minus, Plus, ArrowRight, ArrowLeft, Smartphone, CheckCircle2, AlertCircle, LogIn, MessageCircle, Mail, Info } from "lucide-react"
 import { formatPrice, cn } from "@/lib/utils"
@@ -9,6 +9,8 @@ import { supabase } from "@/lib/supabase"
 import { usePaymentSettings } from "@/context/SettingsContext"
 import { useAuth } from "@/context/AuthContext"
 import AuthModal from "./AuthModal"
+import SeatMap from "./SeatMap"
+import { MAX_SEATS_PER_ORDER, HOLD_MINUTES, parseSeatMap, seatLookup, type SeatInfo, type SeatMapDef } from "@/lib/seatmap"
 
 interface BookingModalProps {
     isOpen: boolean
@@ -61,6 +63,15 @@ export default function BookingModal({ isOpen, onClose, event }: BookingModalPro
     
     // Récupérer les infos complètes de l'événement depuis Supabase
     const [eventData, setEventData] = useState<any>(null)
+
+    // Plan de salle (placement numéroté) — null si l'événement est en placement libre
+    const [seatMap, setSeatMap] = useState<SeatMapDef | null>(null)
+    const [takenSeats, setTakenSeats] = useState<Set<string>>(new Set())
+    const [selectedSeats, setSelectedSeats] = useState<string[]>([])
+    const [seatError, setSeatError] = useState<string | null>(null)
+    const [isHolding, setIsHolding] = useState(false)
+    const seatTokenRef = useRef("")
+    const heldRef = useRef(false)
     
     // Disponibilité des places
     const [availability, setAvailability] = useState<Record<string, { total: number; sold: number; remaining: number; available: boolean; label: string; price: number }>>({})
@@ -97,6 +108,7 @@ export default function BookingModal({ isOpen, onClose, event }: BookingModalPro
 
             if (data) {
                 setEventData(data)
+                setSeatMap(parseSeatMap(data.seat_map))
                 
                 // Construire les types de places dynamiquement à partir des données du promoteur
                 const pricing = data.pricing || {}
@@ -171,8 +183,50 @@ export default function BookingModal({ isOpen, onClose, event }: BookingModalPro
             setShowErrors(false)
             setStep(1)
             setIsSubmitting(false)
+            setSelectedSeats([])
+            setSeatError(null)
+            heldRef.current = false
+            seatTokenRef.current =
+                typeof crypto !== "undefined" && "randomUUID" in crypto
+                    ? crypto.randomUUID()
+                    : `${Date.now()}-${Math.random().toString(36).slice(2)}`
         }
     }, [isOpen, user])
+
+    // Recharger les places occupées (et retirer de ma sélection celles qui viennent d'être prises)
+    const refreshSeats = useCallback(async () => {
+        if (!event.id || !seatTokenRef.current) return
+        try {
+            const res = await fetch(`/api/events/${event.id}/seats?token=${encodeURIComponent(seatTokenRef.current)}`, { cache: "no-store" })
+            if (!res.ok) return
+            const data = await res.json()
+            const taken = new Set<string>(data.taken || [])
+            setTakenSeats(taken)
+            setSelectedSeats(prev => prev.filter(s => !taken.has(s)))
+        } catch (e) {
+            console.error("Erreur chargement des places:", e)
+        }
+    }, [event.id])
+
+    // Tant qu'on choisit sa place : mise à jour régulière du plan
+    useEffect(() => {
+        if (!isOpen || !seatMap || step !== 2) return
+        refreshSeats()
+        const timer = setInterval(refreshSeats, 8000)
+        return () => clearInterval(timer)
+    }, [isOpen, seatMap, step, refreshSeats])
+
+    // Fermeture de la fenêtre : on libère les places bloquées
+    useEffect(() => {
+        if (isOpen || !heldRef.current) return
+        heldRef.current = false
+        fetch(`/api/events/${event.id}/seats`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "release", token: seatTokenRef.current }),
+            keepalive: true,
+        }).catch(() => {})
+    }, [isOpen, event.id])
 
     // Obtenir les types de places (dynamiques ou fallback)
     const seatTypes = dynamicSeatTypes.length > 0 ? dynamicSeatTypes : DEFAULT_SEAT_TYPES.map(t => ({
@@ -180,13 +234,64 @@ export default function BookingModal({ isOpen, onClose, event }: BookingModalPro
         price: eventData?.[t.priceKey] || 0
     }))
     
+    // Plan de salle : quantités déduites des places choisies (sinon, compteurs classiques)
+    const seatIndex = useMemo(() => (seatMap ? seatLookup(seatMap) : null), [seatMap])
+    const quantities = useMemo(() => {
+        if (!seatIndex) return ticketQuantities
+        const q: Record<string, number> = {}
+        for (const id of selectedSeats) {
+            const zone = seatIndex.get(id)?.zone
+            if (zone) q[zone] = (q[zone] || 0) + 1
+        }
+        return q
+    }, [seatIndex, selectedSeats, ticketQuantities])
+    const zonesInfo = Object.fromEntries(seatTypes.map(t => [t.key, { label: t.label, price: t.price || 0 }]))
+
     // Calculer le total
     const total = seatTypes.reduce((sum, type) => {
-        return sum + (ticketQuantities[type.key] || 0) * (type.price || 0)
+        return sum + (quantities[type.key] || 0) * (type.price || 0)
     }, 0)
 
     // Nombre total de billets
-    const totalTickets = Object.values(ticketQuantities).reduce((sum, qty) => sum + qty, 0)
+    const totalTickets = Object.values(quantities).reduce((sum, qty) => sum + qty, 0)
+
+    // Choisir / retirer une place sur le plan
+    const toggleSeat = (seat: SeatInfo) => {
+        setSeatError(null)
+        if (selectedSeats.includes(seat.id)) {
+            setSelectedSeats(selectedSeats.filter(s => s !== seat.id))
+        } else if (selectedSeats.length >= MAX_SEATS_PER_ORDER) {
+            setSeatError(`Maximum ${MAX_SEATS_PER_ORDER} places par commande`)
+        } else {
+            setSelectedSeats([...selectedSeats, seat.id])
+        }
+    }
+
+    // Bloquer / confirmer les places côté serveur. Renvoie false si une place a été prise entre-temps.
+    const claimSeats = async (action: "hold" | "confirm"): Promise<boolean> => {
+        try {
+            const res = await fetch(`/api/events/${event.id}/seats`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ action, token: seatTokenRef.current, seatIds: selectedSeats }),
+            })
+            const data = await res.json().catch(() => ({}))
+            if (res.ok) {
+                heldRef.current = action === "hold"
+                return true
+            }
+            if (res.status === 409 && Array.isArray(data.conflicts)) {
+                setSelectedSeats(prev => prev.filter(s => !data.conflicts.includes(s)))
+                setTakenSeats(prev => new Set([...prev, ...data.conflicts]))
+                setSeatError("Certaines places viennent d'être prises. Choisissez-en d'autres.")
+            } else {
+                setSeatError(data.error || "Réservation impossible pour le moment")
+            }
+        } catch {
+            setSeatError("Connexion impossible. Réessayez.")
+        }
+        return false
+    }
 
     // Validation par étape
     const isStep1Valid = () => {
@@ -460,7 +565,7 @@ export default function BookingModal({ isOpen, onClose, event }: BookingModalPro
                                     <div className="w-2.5 h-[1.5px] bg-white rounded-full opacity-60" />
                                     <div className="w-2.5 h-[1.5px] bg-white rounded-full opacity-60" />
                                 </div>
-                                <h3 className="font-bold text-lg">Billets</h3>
+                                <h3 className="font-bold text-lg">{seatMap ? "Choisissez vos places" : "Billets"}</h3>
                             </div>
                         
                             {/* Message d'erreur si aucun billet sélectionné */}
@@ -471,6 +576,48 @@ export default function BookingModal({ isOpen, onClose, event }: BookingModalPro
                                 </div>
                             )}
                         
+                            {seatMap ? (
+                                <div className="space-y-4">
+                                    <SeatMap
+                                        seatMap={seatMap}
+                                        zones={zonesInfo}
+                                        taken={takenSeats}
+                                        selected={selectedSeats}
+                                        onToggle={toggleSeat}
+                                    />
+                                    {seatError && (
+                                        <div className="flex items-center gap-2 text-red-500 text-sm bg-red-50 px-4 py-2 rounded-xl">
+                                            <AlertCircle className="w-4 h-4 shrink-0" />
+                                            <span>{seatError}</span>
+                                        </div>
+                                    )}
+                                    {selectedSeats.length === 0 ? (
+                                        <p className="text-center text-sm text-gray-500">
+                                            Touchez une place libre pour la choisir (jusqu&apos;à {MAX_SEATS_PER_ORDER} places).
+                                        </p>
+                                    ) : (
+                                        <div className="flex flex-wrap gap-2">
+                                            {selectedSeats.map(id => {
+                                                const zone = seatIndex?.get(id)?.zone || ""
+                                                const info = zonesInfo[zone]
+                                                return (
+                                                    <button
+                                                        key={id}
+                                                        type="button"
+                                                        onClick={() => setSelectedSeats(selectedSeats.filter(s => s !== id))}
+                                                        className="inline-flex items-center gap-2 pl-3 pr-2 py-1.5 rounded-full bg-[#F0F9F4] border border-[#2D8F5E]/30 text-sm font-bold text-[#1A2D42]"
+                                                        aria-label={`Retirer la place ${id}`}
+                                                    >
+                                                        {id}
+                                                        {info && <span className="text-xs font-semibold text-gray-500">{info.label} · {formatPrice(info.price)}</span>}
+                                                        <X className="w-3.5 h-3.5 text-gray-400" />
+                                                    </button>
+                                                )
+                                            })}
+                                        </div>
+                                    )}
+                                </div>
+                            ) : (
                             <div className="space-y-4">
                                 {seatTypes.map((type, index) => {
                                     const price = type.price || 0
@@ -536,6 +683,7 @@ export default function BookingModal({ isOpen, onClose, event }: BookingModalPro
                                     )
                                 })}
                             </div>
+                            )}
                         </div>
                         )}
 
@@ -553,6 +701,13 @@ export default function BookingModal({ isOpen, onClose, event }: BookingModalPro
                                 <div className="flex items-center gap-2 text-red-500 text-sm bg-red-50 px-4 py-2 rounded-xl">
                                     <AlertCircle className="w-4 h-4" />
                                     <span>Veuillez sélectionner un mode de paiement</span>
+                                </div>
+                            )}
+
+                            {seatMap && selectedSeats.length > 0 && (
+                                <div className="rounded-2xl bg-[#F0F9F4] border border-[#2D8F5E]/20 px-4 py-3 text-sm text-[#1A2D42]">
+                                    <p className="font-bold">Vos places : {selectedSeats.join(", ")}</p>
+                                    <p className="text-xs text-gray-500 mt-0.5">Bloquées pendant {HOLD_MINUTES} minutes pour vous.</p>
                                 </div>
                             )}
 
@@ -598,7 +753,8 @@ export default function BookingModal({ isOpen, onClose, event }: BookingModalPro
                         <div className="space-y-3 pb-2">
                             {step < 3 ? (
                                 <button
-                                    onClick={() => {
+                                    onClick={async () => {
+                                        if (isHolding) return
                                         if (step === 1) {
                                             if (!isStep1Valid()) {
                                                 setShowErrors(true)
@@ -611,6 +767,15 @@ export default function BookingModal({ isOpen, onClose, event }: BookingModalPro
                                                 setShowErrors(true)
                                                 return
                                             }
+                                            if (seatMap) {
+                                                setIsHolding(true)
+                                                const ok = await claimSeats("hold")
+                                                setIsHolding(false)
+                                                if (!ok) {
+                                                    refreshSeats()
+                                                    return
+                                                }
+                                            }
                                             setShowErrors(false)
                                             setStep(3)
                                         }
@@ -622,7 +787,7 @@ export default function BookingModal({ isOpen, onClose, event }: BookingModalPro
                                             : "bg-[#2D75B6] text-white shadow-xl shadow-[#2D75B6]/25"
                                     )}
                                 >
-                                    Continuer
+                                    {isHolding ? "Vérification des places..." : "Continuer"}
                                     <ArrowRight className="w-5 h-5" />
                                 </button>
                             ) : (
@@ -642,9 +807,27 @@ export default function BookingModal({ isOpen, onClose, event }: BookingModalPro
                                     setIsSubmitting(true)
                                     
                                     // Trouver le type de billet principal
-                                    const mainType = Object.entries(ticketQuantities)
+                                    const mainType = Object.entries(quantities)
                                         .filter(([, qty]) => qty > 0)
                                         .sort(([,a], [,b]) => b - a)[0]
+
+                                    // Plan de salle : on confirme les places avant de créer les billets
+                                    if (seatMap) {
+                                        const ok = await claimSeats("confirm")
+                                        if (!ok) {
+                                            setIsSubmitting(false)
+                                            setStep(2)
+                                            refreshSeats()
+                                            return
+                                        }
+                                    }
+
+                                    // Places choisies, regroupées par zone
+                                    const seatsByZone: Record<string, string[]> = {}
+                                    for (const id of selectedSeats) {
+                                        const zone = seatIndex?.get(id)?.zone
+                                        if (zone) (seatsByZone[zone] ||= []).push(id)
+                                    }
 
                                     // Sauvegarder les infos de l'acheteur
                                     const buyerInfo = {
@@ -665,7 +848,7 @@ export default function BookingModal({ isOpen, onClose, event }: BookingModalPro
                                             ? (() => { try { return JSON.parse(localStorage.getItem("user_session") || "{}") } catch { return {} } })()
                                             : {}
 
-                                        for (const [catKey, qty] of Object.entries(ticketQuantities)) {
+                                        for (const [catKey, qty] of Object.entries(quantities)) {
                                             if (qty <= 0) continue
                                             const unitPrice = pricing[catKey] || pricing[catKey.toLowerCase()] || 0
                                             const rawLabel = pricingLabels[catKey] || pricingLabels[catKey.toLowerCase()] || catKey.toUpperCase()
@@ -673,11 +856,12 @@ export default function BookingModal({ isOpen, onClose, event }: BookingModalPro
                                             const zoneSanitized = zoneLabel.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g,"-").toUpperCase()
 
                                             for (let i = 0; i < qty; i++) {
-                                                const qrCode = `JSP-${new Date().getFullYear()}-${Math.floor(Math.random() * 9000) + 1000}-${zoneSanitized}-${i + 1}`
+                                                const chosenSeat = seatMap ? seatsByZone[catKey]?.[i] : undefined
+                                                const qrCode = `JSP-${new Date().getFullYear()}-${Math.floor(Math.random() * 9000) + 1000}-${zoneSanitized}-${chosenSeat || i + 1}`
                                                 const row = String.fromCharCode(65 + Math.floor(Math.random() * 10))
                                                 const seat = String(Math.floor(Math.random() * 100) + 1)
 
-                                                await supabase.from("tickets").insert({
+                                                const { error: ticketError } = await supabase.from("tickets").insert({
                                                     user_id: supaUser?.id || storedUser?.id || null,
                                                     event_id: event.id,
                                                     zone: catKey,
@@ -688,9 +872,10 @@ export default function BookingModal({ isOpen, onClose, event }: BookingModalPro
                                                     buyer_name: `${firstName.trim()} ${lastName.trim()}`,
                                                     buyer_phone: buyerInfo.whatsapp ? `+221${buyerInfo.whatsapp}` : (storedUser?.phone || null),
                                                     buyer_email: buyerInfo.email || supaUser?.email || storedUser?.email || null,
-                                                    seat_number: `${row}-${seat}`,
+                                                    seat_number: chosenSeat || `${row}-${seat}`,
                                                     seat_type: zoneLabel
                                                 })
+                                                if (ticketError) console.error("Erreur création du billet:", ticketError.message)
                                             }
                                         }
                                     } catch (err) {
@@ -698,7 +883,7 @@ export default function BookingModal({ isOpen, onClose, event }: BookingModalPro
                                     }
                                     
                                     // Encoder toutes les catégories et quantités
-                                    const categories = Object.entries(ticketQuantities)
+                                    const categories = Object.entries(quantities)
                                         .filter(([, qty]) => qty > 0)
                                         .map(([catId, qty]) => `${catId}:${qty}`)
                                         .join(',')

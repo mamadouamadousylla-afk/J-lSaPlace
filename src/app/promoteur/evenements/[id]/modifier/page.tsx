@@ -5,6 +5,8 @@ import { ArrowLeft, Upload, Loader2, Check, Building2, X, Plus, Trash2, Eye, Eye
 import { createClient } from "@supabase/supabase-js"
 import Link from "next/link"
 import { useRouter, useParams } from "next/navigation"
+import SeatMapEditor from "@/components/promoteur/SeatMapEditor"
+import { buildSeatMapDef, parseSeatMap, seatMapToConfig, type SeatMapConfig, type SeatMapZoneInput } from "@/lib/seatmap"
 
 const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -100,6 +102,28 @@ export default function EditEventPage() {
     }
 
     const isZoneEnabled = (key: string) => !form.disabledZones.includes(key)
+
+    // Plan de salle (placement numéroté)
+    const [seatConfig, setSeatConfig] = useState<SeatMapConfig>({ enabled: false, template: "theatre", perRow: {} })
+    const [hadSeatMap, setHadSeatMap] = useState(false)
+
+    // Zones actives avec leur nombre de places, pour construire le plan
+    const seatZones: SeatMapZoneInput[] = [
+        ...getZonesForCategory(form.category)
+            .filter(z => isZoneEnabled(z.key))
+            .map(z => ({
+                key: z.key,
+                label: z.label,
+                count: parseInt(form.seats[z.key] || "0") || 0,
+                price: parseInt(form.prices[z.key] || "0") || 0,
+            })),
+        ...form.customZones.map(z => ({
+            key: z.key,
+            label: z.label || "Zone",
+            count: parseInt(z.seats || "0") || 0,
+            price: parseInt(z.price || "0") || 0,
+        })),
+    ]
 
     const addCustomZone = () => {
         setForm(prev => ({
@@ -197,6 +221,9 @@ export default function EditEventPage() {
                 existingImageUrl: data.image_url || "",
                 existingLogoUrl: data.promoter_logo || "",
             })
+            const existingSeatMap = parseSeatMap(data.seat_map)
+            setSeatConfig(seatMapToConfig(existingSeatMap))
+            setHadSeatMap(!!existingSeatMap)
             setImagePreview(data.image_url || null)
             setLogoPreview(data.promoter_logo || null)
             setLoadingEvent(false)
@@ -307,6 +334,13 @@ export default function EditEventPage() {
             seatsData[z.key] = parseInt(z.seats || "0") || 0
         })
 
+        const seatDef = buildSeatMapDef(seatConfig, seatZones)
+        if (seatConfig.enabled && !seatDef) {
+            setError("Plan de salle : renseignez le nombre de places d'au moins une zone")
+            setLoading(false)
+            return
+        }
+
         const { error: updateError } = await supabase.from("events").update({
             title: form.title,
             date: new Date(form.date).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }),
@@ -319,6 +353,8 @@ export default function EditEventPage() {
             pricing,
             pricing_labels: pricingLabels,
             seats: seatsData,
+            // Plan de salle : envoyé seulement s'il est activé, ou pour retirer un plan existant
+            ...(seatDef ? { seat_map: seatDef } : hadSeatMap ? { seat_map: null } : {}),
             price_vip: pricing.vip || pricing[Object.keys(pricing)[0]] || 0,
             price_tribune: pricing.tribune_couverte || pricing.tribune_decouverte || pricing.ticket_simple || 0,
             price_pelouse: pricing.pelouse || 0,
@@ -606,6 +642,9 @@ export default function EditEventPage() {
                     <span className="text-sm font-bold">Ajouter un autre type de ticket</span>
                 </button>
             </div>
+
+            {/* Plan de salle */}
+            <SeatMapEditor zones={seatZones} value={seatConfig} onChange={setSeatConfig} />
 
             {/* Status */}
             <div className="bg-white rounded-2xl border border-gray-100 p-5 space-y-3">

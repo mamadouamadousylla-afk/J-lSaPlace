@@ -55,6 +55,8 @@ export default function EventDetail() {
     const [event, setEvent] = useState<EventData | null>(null)
     const [loading, setLoading] = useState(true)
     const [mapLoaded, setMapLoaded] = useState(false)
+    const [shareOpen, setShareOpen] = useState(false)
+    const [copied, setCopied] = useState(false)
 
     useEffect(() => {
         async function loadEvent() {
@@ -168,33 +170,107 @@ export default function EventDetail() {
 
     const fav = isFavorite(event.id)
 
+    const shareUrl = typeof window !== "undefined" ? window.location.href : ""
+    const shareText = `${event.title} — réserve ta place sur SunuLamb`
+
+    const handleBack = () => {
+        if (typeof window !== "undefined" && window.history.length > 1) router.back()
+        else router.push("/")
+    }
+
+    const copyLink = async () => {
+        try {
+            await navigator.clipboard.writeText(shareUrl)
+            setCopied(true)
+            setTimeout(() => setCopied(false), 2000)
+        } catch {
+            window.prompt("Copiez ce lien :", shareUrl)
+        }
+    }
+
+    const handleShare = async () => {
+        if (typeof navigator !== "undefined" && navigator.share) {
+            try {
+                await navigator.share({ title: event.title, text: shareText, url: shareUrl })
+                return
+            } catch (err) {
+                if ((err as Error)?.name === "AbortError") return
+            }
+        }
+        setShareOpen(true)
+    }
+
     return (
         <div className="flex flex-col min-h-screen bg-gray-50/50">
             {/* Absolute Header */}
             <div className="fixed top-12 left-6 right-6 z-50 flex items-center justify-between">
                 <button
-                    onClick={() => router.back()}
-                    className="p-3 rounded-full bg-white/20 backdrop-blur-md border border-white/30 text-white"
+                    onClick={handleBack}
+                    aria-label="Retour"
+                    className="p-3 rounded-full bg-black/35 backdrop-blur-md border border-white/30 text-white shadow-lg active:scale-95 transition-transform"
                 >
                     <ArrowLeft className="w-6 h-6" />
                 </button>
                 <div className="flex items-center gap-3">
-                    <button className="p-3 rounded-full bg-white/20 backdrop-blur-md border border-white/30 text-white">
+                    <button
+                        onClick={handleShare}
+                        aria-label="Partager"
+                        className="p-3 rounded-full bg-black/35 backdrop-blur-md border border-white/30 text-white shadow-lg active:scale-95 transition-transform"
+                    >
                         <Share2 className="w-6 h-6" />
                     </button>
                     <button
                         onClick={() => toggleFavorite(event.id)}
+                        aria-label="Ajouter aux favoris"
                         className={cn(
-                            "p-3 rounded-full backdrop-blur-md border transition-colors",
+                            "p-3 rounded-full backdrop-blur-md border shadow-lg transition-colors active:scale-95",
                             fav
                                 ? "bg-red-500 border-red-500 text-white"
-                                : "bg-white/20 border-white/30 text-white"
+                                : "bg-black/35 border-white/30 text-white"
                         )}
                     >
                         <Heart className={cn("w-6 h-6", fav && "fill-current")} />
                     </button>
                 </div>
             </div>
+
+            {/* Share sheet (fallback when the native share is unavailable) */}
+            {shareOpen && (
+                <div className="fixed inset-0 z-[60] flex items-end justify-center" onClick={() => setShareOpen(false)}>
+                    <div className="absolute inset-0 bg-black/50" />
+                    <div
+                        className="relative w-full max-w-lg bg-white rounded-t-[2rem] p-6 pb-10 space-y-5"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="w-12 h-1.5 bg-gray-200 rounded-full mx-auto" />
+                        <h3 className="text-lg font-bold text-[#1A2D42]">Partager cet événement</h3>
+                        <div className="grid grid-cols-2 gap-3">
+                            {[
+                                { label: "WhatsApp", href: `https://wa.me/?text=${encodeURIComponent(shareText + " " + shareUrl)}`, color: "bg-[#25D366]" },
+                                { label: "Facebook", href: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`, color: "bg-[#1877F2]" },
+                                { label: "X", href: `https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(shareUrl)}`, color: "bg-black" },
+                                { label: "Telegram", href: `https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(shareText)}`, color: "bg-[#229ED9]" },
+                            ].map((n) => (
+                                <a
+                                    key={n.label}
+                                    href={n.href}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className={cn("py-3 rounded-2xl text-white text-center font-bold text-sm", n.color)}
+                                >
+                                    {n.label}
+                                </a>
+                            ))}
+                        </div>
+                        <button
+                            onClick={copyLink}
+                            className="w-full py-3 rounded-2xl bg-gray-100 text-[#1A2D42] font-bold text-sm"
+                        >
+                            {copied ? "Lien copié ✓" : "Copier le lien"}
+                        </button>
+                    </div>
+                </div>
+            )}
 
             {/* Hero Image */}
             <div className="relative h-[60vh] w-full">

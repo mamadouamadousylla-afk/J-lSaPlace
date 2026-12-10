@@ -278,21 +278,28 @@ export default function BookingModal({ isOpen, onClose, event }: BookingModalPro
                         {/* Step 1: User Info Form + Reception Channel */}
                         {step === 1 && (
                         <div className="space-y-5">
-                            <div className="flex items-center justify-between">
-                                <div className="flex items-center gap-2.5 text-[#1A2D42]">
-                                    <User className="w-5 h-5 text-[#2D75B6]" />
-                                    <h3 className="font-bold text-lg">Vos informations</h3>
-                                    <span className="text-[10px] text-red-500 font-bold uppercase tracking-wider">(obligatoire)</span>
+                            <div className="space-y-3">
+                                <div className="flex items-center gap-3">
+                                    <div className="w-10 h-10 rounded-2xl bg-[#2D75B6]/10 flex items-center justify-center shrink-0">
+                                        <User className="w-5 h-5 text-[#2D75B6]" />
+                                    </div>
+                                    <div className="min-w-0 flex-1">
+                                        <h3 className="font-bold text-lg leading-tight text-[#1A2D42]">Vos informations</h3>
+                                        <p className="text-xs text-gray-500">Tous les champs sont obligatoires</p>
+                                    </div>
                                 </div>
-                                
+
                                 {/* Login option - only show if not logged in */}
                                 {!user && (
                                     <button
                                         onClick={() => setShowAuthModal(true)}
-                                        className="flex items-center gap-2 px-4 py-2 bg-[#2D75B6]/10 text-[#2D75B6] rounded-full text-sm font-bold hover:bg-[#2D75B6]/20 transition-colors"
+                                        className="w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border border-[#2D75B6]/20 bg-[#2D75B6]/5 hover:bg-[#2D75B6]/10 transition-colors text-left"
                                     >
-                                        <LogIn className="w-4 h-4" />
-                                        Se connecter
+                                        <span className="text-sm text-gray-600">Vous avez déjà un compte ?</span>
+                                        <span className="flex items-center gap-1.5 text-sm font-bold text-[#2D75B6] whitespace-nowrap">
+                                            <LogIn className="w-4 h-4" />
+                                            Se connecter
+                                        </span>
                                     </button>
                                 )}
                             </div>

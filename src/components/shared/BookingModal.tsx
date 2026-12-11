@@ -285,7 +285,7 @@ export default function BookingModal({ isOpen, onClose, event }: BookingModalPro
                 setTakenSeats(prev => new Set([...prev, ...data.conflicts]))
                 setSeatError("Certaines places viennent d'être prises. Choisissez-en d'autres.")
             } else {
-                setSeatError(data.error || "Réservation impossible pour le moment")
+                setSeatError(`${data.error || "Réservation impossible pour le moment"}${data.code ? ` (code ${data.code})` : ""}`)
             }
         } catch {
             setSeatError("Connexion impossible. Réessayez.")

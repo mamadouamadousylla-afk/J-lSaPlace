@@ -118,8 +118,11 @@ export async function POST(request: NextRequest, { params }: Ctx) {
         )
         .select("seat_id")
     if (insertError) {
-        console.error("Erreur réservation de places:", insertError.message)
-        return NextResponse.json({ error: "Réservation impossible pour le moment" }, { status: 500 })
+        console.error("Erreur réservation de places:", insertError.code, insertError.message)
+        return NextResponse.json(
+            { error: "Réservation impossible pour le moment", code: insertError.code || "inconnu" },
+            { status: 500 }
+        )
     }
 
     const insertedIds = (inserted || []).map((r: { seat_id: string }) => r.seat_id)

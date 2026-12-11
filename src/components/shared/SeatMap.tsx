@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Check, Minus, Plus } from "lucide-react"
 import { cn, formatPrice } from "@/lib/utils"
-import { SEAT_TEMPLATES, buildRows, type SeatInfo, type SeatMapDef } from "@/lib/seatmap"
+import { SEAT_TEMPLATES, ZONE_COLORS, type SeatInfo, type SeatMapDef } from "@/lib/seatmap"
+import { buildRows } from "@/lib/venues"
 
 export interface SeatMapZoneInfo {
     label: string
@@ -19,7 +20,6 @@ interface SeatMapProps {
     readOnly?: boolean // aperçu promoteur
 }
 
-const ZONE_COLORS = ["#F5A623", "#2D75B6", "#1B8B3D", "#8B5CF6", "#EC4899", "#14B8A6", "#EF4444"]
 const SEAT = 26
 
 export default function SeatMap({ seatMap, zones, taken, selected = [], onToggle, readOnly }: SeatMapProps) {

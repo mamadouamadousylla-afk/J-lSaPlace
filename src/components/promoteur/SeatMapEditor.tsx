@@ -2,12 +2,15 @@
 
 import { useMemo } from "react"
 import { LayoutGrid } from "lucide-react"
-import SeatMap from "@/components/shared/SeatMap"
+import dynamic from "next/dynamic"
+const SeatMap = dynamic(() => import("@/components/shared/VenueMap3D"), { ssr: false, loading: () => <div className="h-64 rounded-2xl bg-white/5 animate-pulse" /> })
 import {
     SEAT_TEMPLATES,
+    SELECTABLE_TEMPLATES,
     buildSeatMapDef,
     suggestPerRow,
     type SeatMapConfig,
+    type SeatTemplate,
     type SeatMapZoneInput,
 } from "@/lib/seatmap"
 
@@ -15,9 +18,10 @@ interface SeatMapEditorProps {
     zones: SeatMapZoneInput[] // zones actives avec leur nombre de places
     value: SeatMapConfig
     onChange: (next: SeatMapConfig) => void
+    suggestedTemplate?: SeatTemplate // modèle conseillé selon la catégorie de l'événement
 }
 
-export default function SeatMapEditor({ zones, value, onChange }: SeatMapEditorProps) {
+export default function SeatMapEditor({ zones, value, onChange, suggestedTemplate }: SeatMapEditorProps) {
     const def = useMemo(() => buildSeatMapDef(value, zones), [value, zones])
     const zoneInfo = useMemo(() => {
         const info: Record<string, { label: string; price: number }> = {}
@@ -44,7 +48,7 @@ export default function SeatMapEditor({ zones, value, onChange }: SeatMapEditorP
                     type="button"
                     role="switch"
                     aria-checked={value.enabled}
-                    onClick={() => onChange({ ...value, enabled: !value.enabled })}
+                    onClick={() => onChange({ ...value, enabled: !value.enabled, template: !value.enabled && suggestedTemplate && value.template !== "arene" ? suggestedTemplate : value.template })}
                     className={`relative w-12 h-7 rounded-full transition-colors shrink-0 ${value.enabled ? "bg-orange-500" : "bg-gray-200"}`}
                 >
                     <span className={`absolute top-1 w-5 h-5 bg-white rounded-full shadow transition-all ${value.enabled ? "left-6" : "left-1"}`} />
@@ -54,7 +58,7 @@ export default function SeatMapEditor({ zones, value, onChange }: SeatMapEditorP
             {value.enabled && (
                 <div className="space-y-4">
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                        {SEAT_TEMPLATES.map((t) => (
+                        {(value.template === "arene" ? SEAT_TEMPLATES : SELECTABLE_TEMPLATES).map((t) => (
                             <button
                                 key={t.value}
                                 type="button"
@@ -67,7 +71,9 @@ export default function SeatMapEditor({ zones, value, onChange }: SeatMapEditorP
                         ))}
                     </div>
 
-                    {usable.length === 0 ? (
+                    {value.template === "arena" ? (
+                        <p className="text-xs text-gray-500 bg-gray-50 rounded-xl px-4 py-3">Les gradins ovales se calculent automatiquement à partir du nombre de places de chaque zone.</p>
+                    ) : usable.length === 0 ? (
                         <p className="text-sm text-amber-600 bg-amber-50 rounded-xl px-4 py-3">
                             Renseignez d&apos;abord le nombre de places de vos zones ci-dessus : le plan se construit à partir de ces nombres.
                         </p>
@@ -102,7 +108,7 @@ export default function SeatMapEditor({ zones, value, onChange }: SeatMapEditorP
                     {def && (
                         <div className="space-y-2">
                             <p className="text-xs font-bold text-gray-500 uppercase tracking-wider">Aperçu côté client</p>
-                            <SeatMap seatMap={def} zones={zoneInfo} readOnly />
+                            <div className="bg-[#0a0e1a] rounded-2xl p-3"><SeatMap seatMap={def} zones={zoneInfo} readOnly /></div>
                             <p className="text-xs text-gray-400">
                                 Les zones les plus chères sont placées au plus près de la scène. Une fois des billets vendus, évitez de modifier le plan.
                             </p>

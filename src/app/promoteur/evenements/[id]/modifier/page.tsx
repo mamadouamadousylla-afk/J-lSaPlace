@@ -6,6 +6,7 @@ import { createClient } from "@supabase/supabase-js"
 import Link from "next/link"
 import { useRouter, useParams } from "next/navigation"
 import SeatMapEditor from "@/components/promoteur/SeatMapEditor"
+import { suggestTemplate } from "@/lib/seatmap"
 import { buildSeatMapDef, parseSeatMap, seatMapToConfig, type SeatMapConfig, type SeatMapZoneInput } from "@/lib/seatmap"
 
 const supabase = createClient(
@@ -644,7 +645,7 @@ export default function EditEventPage() {
             </div>
 
             {/* Plan de salle */}
-            <SeatMapEditor zones={seatZones} value={seatConfig} onChange={setSeatConfig} />
+            <SeatMapEditor zones={seatZones} value={seatConfig} onChange={setSeatConfig} suggestedTemplate={suggestTemplate(form.category)} />
 
             {/* Status */}
             <div className="bg-white rounded-2xl border border-gray-100 p-5 space-y-3">

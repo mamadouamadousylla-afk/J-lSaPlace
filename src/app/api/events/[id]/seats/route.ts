@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createServerClient, hasServiceRoleKey } from "@/lib/supabase"
-import { HOLD_MINUTES, MAX_SEATS_PER_ORDER, parseSeatMap, seatLookup } from "@/lib/seatmap"
+import { HOLD_MINUTES, MAX_SEATS_PER_ORDER, parseSeatMap } from "@/lib/seatmap"
+import { seatLookup } from "@/lib/venues"
 
 export const dynamic = "force-dynamic"
 

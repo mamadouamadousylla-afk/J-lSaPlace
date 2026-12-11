@@ -6,6 +6,12 @@ const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 // Client for use in the browser (client components)
 export const supabase = createClient(supabaseUrl, supabaseAnonKey)
 
+/** Vrai si une vraie clé « service_role » est configurée côté serveur (la valeur n'est jamais exposée). */
+export function hasServiceRoleKey(): boolean {
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY
+    return !!key && key !== "REMPLACER_PAR_SERVICE_ROLE_KEY"
+}
+
 // Server-side client (uses service role if available, otherwise anon key for public reads)
 export function createServerClient() {
     return createClient(

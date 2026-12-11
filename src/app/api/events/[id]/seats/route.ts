@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { createServerClient } from "@/lib/supabase"
+import { createServerClient, hasServiceRoleKey } from "@/lib/supabase"
 import { HOLD_MINUTES, MAX_SEATS_PER_ORDER, parseSeatMap, seatLookup } from "@/lib/seatmap"
 
 export const dynamic = "force-dynamic"
@@ -120,7 +120,12 @@ export async function POST(request: NextRequest, { params }: Ctx) {
     if (insertError) {
         console.error("Erreur réservation de places:", insertError.code, insertError.message)
         return NextResponse.json(
-            { error: "Réservation impossible pour le moment", code: insertError.code || "inconnu" },
+            {
+                error: "Réservation impossible pour le moment",
+                code: insertError.code || "inconnu",
+                service_key: hasServiceRoleKey(),
+                detail: String(insertError.message || "").slice(0, 160),
+            },
             { status: 500 }
         )
     }

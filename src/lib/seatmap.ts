@@ -1,6 +1,6 @@
 // Plan de salle : types et fonctions pures, partagés par le client et le serveur.
 
-export type SeatTemplate = "theatre" | "cinema" | "arene"
+export type SeatTemplate = "theatre" | "cinema" | "arena" | "concert" | "arene"
 
 export interface SeatMapZone {
     key: string // clé de la zone tarifaire (vip, tribune, custom_xxx…)
@@ -29,8 +29,24 @@ export interface SeatRow {
 export const SEAT_TEMPLATES: { value: SeatTemplate; label: string; hint: string; stage: string }[] = [
     { value: "theatre", label: "Théâtre / Spectacle", hint: "Rangées en arc face à la scène", stage: "SCÈNE" },
     { value: "cinema", label: "Cinéma", hint: "Rangées droites face à l'écran", stage: "ÉCRAN" },
-    { value: "arene", label: "Arène / Ring", hint: "Gradins autour du ring (lutte, boxe)", stage: "RING" },
+    { value: "arena", label: "Arène de lutte", hint: "Gradins ovales autour de l'arène", stage: "ARÈNE" },
+    { value: "concert", label: "Concert", hint: "Scène, zones VIP et grande salle", stage: "SCÈNE" },
+    { value: "arene", label: "Arène (ancien plan)", hint: "Ancien modèle en rangées courbes", stage: "RING" },
 ]
+
+/** Modèles proposés au promoteur (l'ancien plan n'est gardé que pour les événements qui l'utilisent déjà). */
+export const SELECTABLE_TEMPLATES = SEAT_TEMPLATES.filter((t) => t.value !== "arene")
+
+/** Couleurs des zones, de la plus proche de la scène à la plus éloignée. */
+export const ZONE_COLORS = ["#F5A623", "#2D75B6", "#1B8B3D", "#8B5CF6", "#EC4899", "#14B8A6", "#EF4444"]
+
+/** Modèle conseillé selon la catégorie de l'événement. */
+export function suggestTemplate(category: string): SeatTemplate {
+    const c = (category || "").toUpperCase()
+    if (c === "SPORT") return "arena"
+    if (c === "MUSIQUE") return "concert"
+    return "theatre"
+}
 
 export const MAX_SEATS_PER_ORDER = 10
 export const MAX_SEATS_PER_EVENT = 5000
@@ -76,37 +92,6 @@ export function parseSeatMap(raw: unknown): SeatMapDef | null {
     }
     if (total > MAX_SEATS_PER_EVENT) return null
     return { template: r.template as SeatTemplate, zones }
-}
-
-/** Construit toutes les rangées. Les lettres de rangée se suivent d'une zone à l'autre. */
-export function buildRows(def: SeatMapDef): SeatRow[] {
-    const rows: SeatRow[] = []
-    let rowIndex = 0
-    for (const zone of def.zones) {
-        let remaining = zone.count
-        while (remaining > 0) {
-            const n = Math.min(zone.perRow, remaining)
-            const label = rowLabel(rowIndex++)
-            rows.push({
-                zone: zone.key,
-                label,
-                seats: Array.from({ length: n }, (_, i) => ({
-                    id: `${label}-${i + 1}`,
-                    zone: zone.key,
-                    row: label,
-                    number: i + 1,
-                })),
-            })
-            remaining -= n
-        }
-    }
-    return rows
-}
-
-export function seatLookup(def: SeatMapDef): Map<string, SeatInfo> {
-    const map = new Map<string, SeatInfo>()
-    for (const row of buildRows(def)) for (const s of row.seats) map.set(s.id, s)
-    return map
 }
 
 /** Réglage du formulaire promoteur -> plan enregistré (zones les plus chères devant). */

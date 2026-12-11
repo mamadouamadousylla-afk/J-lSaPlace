@@ -12,6 +12,7 @@
     "@supabase/supabase-js": "^2.98.0",
     "@tanstack/react-query": "^5.90.21",
     "@tanstack/react-query-devtools": "^5.91.3",
+    "@types/three": "^0.170.0",
     "clsx": "^2.1.1",
     "framer-motion": "^12.34.1",
     "html2canvas": "^1.4.1",
@@ -31,6 +32,7 @@
     "slick-carousel": "^1.8.1",
     "tailwind-merge": "^3.4.1",
     "tailwindcss-animate": "^1.0.7",
+    "three": "^0.170.0",
     "twilio": "^5.12.2",
     "zod": "^4.3.6",
     "zustand": "^5.0.11"

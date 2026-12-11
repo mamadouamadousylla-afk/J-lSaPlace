@@ -9,8 +9,10 @@ import { supabase } from "@/lib/supabase"
 import { usePaymentSettings } from "@/context/SettingsContext"
 import { useAuth } from "@/context/AuthContext"
 import AuthModal from "./AuthModal"
-import SeatMap from "./SeatMap"
-import { MAX_SEATS_PER_ORDER, HOLD_MINUTES, parseSeatMap, seatLookup, type SeatInfo, type SeatMapDef } from "@/lib/seatmap"
+import dynamic from "next/dynamic"
+const SeatMap = dynamic(() => import("./VenueMap3D"), { ssr: false, loading: () => <div className="h-64 rounded-2xl bg-white/5 animate-pulse" /> })
+import { MAX_SEATS_PER_ORDER, HOLD_MINUTES, parseSeatMap, type SeatInfo, type SeatMapDef } from "@/lib/seatmap"
+import { seatLookup } from "@/lib/venues"
 
 interface BookingModalProps {
     isOpen: boolean

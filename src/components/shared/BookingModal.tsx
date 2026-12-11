@@ -285,7 +285,11 @@ export default function BookingModal({ isOpen, onClose, event }: BookingModalPro
                 setTakenSeats(prev => new Set([...prev, ...data.conflicts]))
                 setSeatError("Certaines places viennent d'être prises. Choisissez-en d'autres.")
             } else {
-                setSeatError(`${data.error || "Réservation impossible pour le moment"}${data.code ? ` (code ${data.code})` : ""}`)
+                setSeatError(
+                    `${data.error || "Réservation impossible pour le moment"}${data.code ? ` (code ${data.code})` : ""}` +
+                        (data.service_key === false ? " — clé serveur Supabase absente" : data.service_key === true ? " — clé serveur présente" : "") +
+                        (data.detail ? ` — ${data.detail}` : "")
+                )
             }
         } catch {
             setSeatError("Connexion impossible. Réessayez.")

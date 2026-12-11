@@ -23,3 +23,7 @@ create index if not exists seat_reservations_expiry_idx
 
 -- Accès réservé au serveur (clé service role) : aucune politique publique
 alter table public.seat_reservations enable row level security;
+
+-- 3) Droits explicites pour la clé serveur (service_role). Sans danger si déjà accordés.
+grant usage on schema public to service_role;
+grant select, insert, update, delete on public.seat_reservations to service_role;
